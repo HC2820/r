@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Réseau de discussion (statique)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            background: #f0f2f5;
+            color: #333;
+        }
+        header {
+            background: #4267b2;
+            padding: 10px 20px;
+            color: #fff;
+        }
+        h1 {
+            margin: 0;
+            font-size: 1.8em;
+        }
+        nav {
+            margin-top: 10px;
+        }
+        nav button {
+            background: #fff;
+            border: 1px solid #4267b2;
+            color: #4267b2;
+            padding: 6px 12px;
+            margin-right: 6px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        nav button.active, nav button:hover {
+            background: #4267b2;
+            color: #fff;
+        }
+        main {
+            max-width: 800px;
+            margin: 20px auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 6px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        form { margin-bottom: 15px; }
+        textarea, input[type=text], input[type=password] {
+            width: 100%;
+            padding: 8px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            background: #4267b2;
+            color: #fff;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.95em;
+        }
+        button:hover { opacity: 0.9; }
+        ul { list-style: none; padding: 0; }
+        li {
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            background: #fafafa;
+        }
+        #contactsList li {
+            cursor: pointer;
+        }
+        #contactsList li:hover { background: #e6e6e6; }
+        #chatMessages li { margin-bottom: 6px; }
+        #chatMessages strong { color: #4267b2; }
+        #auth, #userArea { margin-top: 20px; }
+        p { margin-top: 0; }
+        hr { margin: 20px 0; }
+    </style>
+</head>
+<body>
+    <h1>Réseau de discussion (statique)</h1>
+
+    <div id="auth">
+        <div id="registerSection">
+            <h2>S'inscrire</h2>
+            <form id="registerForm">
+                <label>Nom d'utilisateur : <input type="text" id="regUsername" required></label><br>
+                <label>Mot de passe : <input type="password" id="regPassword" required></label><br>
+                <button type="submit">Créer un compte</button>
+            </form>
+        </div>
+        <div id="loginSection">
+            <h2>Connexion</h2>
+            <form id="loginForm">
+                <label>Nom d'utilisateur : <input type="text" id="loginUsername" required></label><br>
+                <label>Mot de passe : <input type="password" id="loginPassword" required></label><br>
+                <button type="submit">Se connecter</button>
+            </form>
+        </div>
+        <div id="publicUsers" style="margin-top:20px;">
+            <h3>Comptes enregistrés</h3>
+            <ul id="publicUsersList"></ul>
+        </div>
+    </div>
+
+    <div id="userArea" style="display:none;">
+        <p>Bonjour, <span id="currentUser"></span> ! <button id="logoutBtn">Déconnexion</button></p>
+        <nav>
+            <button id="showFeedBtn">Fil d'actualité</button>
+            <button id="showPrivateBtn">Messages privés</button>
+            <button id="showUsersBtn">Utilisateurs</button>
+        </nav>
+
+        <div id="feedSection">
+            <form id="postForm">
+                <textarea id="postContent" rows="3" placeholder="Écrivez quelque chose..."></textarea><br>
+                <button type="submit">Publier</button>
+            </form>
+            <hr>
+            <h2>Fil de discussion</h2>
+            <ul id="feed"></ul>
+        </div>
+
+        <div id="privateSection" style="display:none;">
+            <h2>Utilisateurs</h2>
+            <ul id="contactsList"></ul>
+
+            <div id="conversation" style="display:none;">
+                <h3>Conversation avec <span id="chatWith"></span></h3>
+                <ul id="chatMessages"></ul>
+                <form id="chatForm">
+                    <textarea id="chatContent" rows="3" placeholder="Message..."></textarea><br>
+                    <button type="submit">Envoyer</button>
+                </form>
+            </div>
+        </div>
+
+        <div id="usersSection" style="display:none;">
+            <h2>Comptes</h2>
+            <ul id="usersList"></ul>
+        </div>
+    </div>
+
+    <script>
+        // utilitaires de stockage
+        function getUsers() {
+            return JSON.parse(localStorage.getItem('users') || '[]');
+        }
+        function saveUsers(users) {
+            localStorage.setItem('users', JSON.stringify(users));
+        }
+        function getPosts() {
+            return JSON.parse(localStorage.getItem('posts') || '[]');
+        }
+        function savePosts(posts) {
+            localStorage.setItem('posts', JSON.stringify(posts));
+        }
+        function getPrivateMessages() {
+            return JSON.parse(localStorage.getItem('privateMessages') || '[]');
+        }
+        function savePrivateMessages(msgs) {
+            localStorage.setItem('privateMessages', JSON.stringify(msgs));
+        }
+        function getCurrentUser() {
+            return localStorage.getItem('currentUser');
+        }
+        function setCurrentUser(username) {
+            if (username) {
+                localStorage.setItem('currentUser', username);
+            } else {
+                localStorage.removeItem('currentUser');
+            }
+        }
+        // utility to get list of all users except current one
+        function getOtherUsers() {
+            const current = getCurrentUser();
+            return getUsers().filter(u => u.username !== current);
+        }
+        
+        // we no longer store personal contacts; chat with any other user
+
+        // affichages statiques
+        function renderFeed() {
+            const feed = document.getElementById('feed');
+            feed.innerHTML = '';
+            const posts = getPosts().sort((a,b) => b.timestamp - a.timestamp);
+            posts.forEach(p => {
+                const li = document.createElement('li');
+                li.innerHTML = `<strong>${p.username}</strong> (${new Date(p.timestamp).toLocaleString()}):<br>${p.content}`;
+                feed.appendChild(li);
+            });
+        }
+        function renderContacts() {
+            const list = document.getElementById('contactsList');
+            list.innerHTML = '';
+            getOtherUsers().forEach(u => {
+                const li = document.createElement('li');
+                li.textContent = u.username + (u.online ? ' (connecté)' : ' (déconnecté)');
+                li.style.cursor = 'pointer';
+                li.addEventListener('click', () => selectContact(u.username));
+                list.appendChild(li);
+            });
+        }
+        let selectedContact = null;
+        function selectContact(username) {
+            selectedContact = username;
+            document.getElementById('chatWith').textContent = username;
+            document.getElementById('conversation').style.display = 'block';
+            renderConversation();
+        }
+        function renderConversation() {
+            const msgsEl = document.getElementById('chatMessages');
+            msgsEl.innerHTML = '';
+            const current = getCurrentUser();
+            const msgs = getPrivateMessages().filter(m =>
+                (m.from === current && m.to === selectedContact) ||
+                (m.from === selectedContact && m.to === current)
+            ).sort((a,b) => a.timestamp - b.timestamp);
+            msgs.forEach(m => {
+                const li = document.createElement('li');
+                li.innerHTML = `<strong>${m.from}</strong> (${new Date(m.timestamp).toLocaleTimeString()}):<br>${m.content}`;
+                msgsEl.appendChild(li);
+            });
+        }
+        function sendPrivateMessage(to, content) {
+            const msgs = getPrivateMessages();
+            msgs.push({ from: getCurrentUser(), to, content, timestamp: Date.now() });
+            savePrivateMessages(msgs);
+            renderConversation();
+        }
+
+        // gestion des vues
+        function showSection(section) {
+            document.getElementById('feedSection').style.display = section === 'feed' ? 'block' : 'none';
+            document.getElementById('privateSection').style.display = section === 'private' ? 'block' : 'none';
+            document.getElementById('usersSection').style.display = section === 'users' ? 'block' : 'none';
+        }
+
+        function markUserOnline(username, online) {
+            const users = getUsers();
+            const u = users.find(x => x.username === username);
+            if (u) {
+                u.online = online;
+                if (!online) u.lastSeen = Date.now();
+                saveUsers(users);
+            }
+        }
+        function getUsersWithStatus() {
+            return getUsers();
+        }
+        function renderUsersList() {
+            const list = document.getElementById('usersList');
+            list.innerHTML = '';
+            getUsersWithStatus().forEach(u => {
+                const li = document.createElement('li');
+                const status = u.online ? 'connecté' : 'déconnecté';
+                li.textContent = `${u.username} (${status})`;
+                if (!u.online && u.lastSeen) {
+                    const when = new Date(u.lastSeen).toLocaleString();
+                    li.textContent += ` – vu ${when}`;
+                }
+                list.appendChild(li);
+            });
+        }
+        
+        let currentSection = 'feed';
+        function renderPublicUsers() {
+            const list = document.getElementById('publicUsersList');
+            list.innerHTML = '';
+            getUsersWithStatus().forEach(u => {
+                const li = document.createElement('li');
+                const status = u.online ? 'connecté' : 'déconnecté';
+                li.textContent = `${u.username} (${status})`;
+                list.appendChild(li);
+            });
+        }
+
+        function updateUI(forceSection) {
+            const user = getCurrentUser();
+            document.getElementById('currentUser').textContent = user || '';
+            document.getElementById('userArea').style.display = user ? 'block' : 'none';
+            document.getElementById('auth').style.display = user ? 'none' : 'block';
+            if (user) {
+                markUserOnline(user, true);
+                renderFeed();
+                renderContacts();
+                renderUsersList();
+                // if forceSection provided, switch to it; otherwise keep previous
+                if (forceSection) {
+                    currentSection = forceSection;
+                }
+                showSection(currentSection);
+            } else {
+                // when logged out, show list of all accounts
+                renderPublicUsers();
+            }
+        }
+
+        // formulaires et actions
+        document.getElementById('registerForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const username = document.getElementById('regUsername').value.trim();
+            const password = document.getElementById('regPassword').value;
+            const users = getUsers();
+            if (users.find(u => u.username === username)) {
+                alert('Ce nom est déjà utilisé');
+                return;
+            }
+            users.push({ username, password, contacts: [] });
+            saveUsers(users);
+            setCurrentUser(username);
+            updateUI();
+        });
+
+        document.getElementById('loginForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const username = document.getElementById('loginUsername').value.trim();
+            const password = document.getElementById('loginPassword').value;
+            const users = getUsers();
+            const user = users.find(u => u.username === username && u.password === password);
+            if (!user) {
+                alert('Identifiants invalides');
+                return;
+            }
+            setCurrentUser(username);
+            updateUI();
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            const current = getCurrentUser();
+            if (current) markUserOnline(current, false);
+            setCurrentUser(null);
+            updateUI();
+        });
+        
+        // navigation buttons
+        document.getElementById('showFeedBtn').addEventListener('click', () => showSection('feed'));
+        document.getElementById('showPrivateBtn').addEventListener('click', () => showSection('private'));
+        document.getElementById('showUsersBtn').addEventListener('click', () => {
+            showSection('users');
+            renderUsersList();
+        });
+
+        // before closing page, mark offline
+        window.addEventListener('beforeunload', () => {
+            const current = getCurrentUser();
+            if (current) markUserOnline(current, false);
+        });
+
+        // cross-tab communication: update UI when storage changes
+        window.addEventListener('storage', (e) => {
+            if (['users','currentUser','posts','privateMessages'].includes(e.key)) {
+                // recalc UI but do not force a section change
+                updateUI();
+            }
+        });
+
+        document.getElementById('postForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const content = document.getElementById('postContent').value.trim();
+            if (!content) return;
+            const posts = getPosts();
+            posts.push({ username: getCurrentUser(), content, timestamp: Date.now() });
+            savePosts(posts);
+            document.getElementById('postContent').value = '';
+            renderFeed();
+        });
+
+        // contact addition removed - chat with any listed user
+
+        document.getElementById('chatForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const content = document.getElementById('chatContent').value.trim();
+            if (!content || !selectedContact) return;
+            sendPrivateMessage(selectedContact, content);
+            document.getElementById('chatContent').value = '';
+        });
+
+        document.getElementById('showFeedBtn').addEventListener('click', () => showSection('feed'));
+        document.getElementById('showPrivateBtn').addEventListener('click', () => showSection('private'));
+
+        // initialisation
+        updateUI();
+    </script>
+</body>
+</html>
